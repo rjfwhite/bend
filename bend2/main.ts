@@ -22,6 +22,7 @@ import type { BunPlugin } from "bun";
 
 import * as Bend from "./bend.ts";
 import * as Comp from "./comp.ts";
+import * as Evm from "./evm.ts";
 import * as Safe from "./safe.ts";
 
 // Main
@@ -39,7 +40,8 @@ const BUILD = "";
 // the commands, one row each: [usage, what it does]; bend guide stays last
 const USAGE = [
   ["bend <file.bend> [args]", "check the file, then run main with args"],
-  ["bend <file.bend> -o <out>", "build a binary, or C, JS, .mjs or BendTT by extension"],
+  ["bend <file.bend> -o <out>", "build a binary, or C, JS, .mjs, BendTT or .evm by extension"],
+  ["bend <file.bend> --evm [args]", "check the file, then run main on a built-in EVM"],
   ["bend <file.bend> --check-only", "check the file and its imports; run nothing"],
   ["bend <file.bend> --verdict", "check it, then recheck it with the proven kernel"],
   ["bend <file.bend> --publish [<name>@<version>]", "publish the file and its imports; a name needs login"],
@@ -245,6 +247,7 @@ async function cli_file(args: string[]): Promise<void> {
   let verdict = false;
   let checkup = false;
   let publish = false;
+  let evm = false;
   let named: string | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
@@ -256,6 +259,8 @@ async function cli_file(args: string[]): Promise<void> {
       verdict = true;
     } else if (a === "--checkup") {
       checkup = true;
+    } else if (a === "--evm") {
+      evm = true;
     } else if (a === "--publish") {
       publish = true;
       if (args[i + 1]?.includes("@")) {
@@ -291,7 +296,8 @@ async function cli_file(args: string[]): Promise<void> {
     cli_fail((verdict ? "--verdict" : "--check-only") + " takes no other option");
   }
   // args go to a plain run only: any option (all start with -) refuses them
-  if (argv.length !== 0 && args.some((a) => a.startsWith("-") && a !== "--")) {
+  if (argv.length !== 0 && args.some((a) => a.startsWith("-") && a !== "--"
+    && a !== "--evm")) {
     cli_fail("arguments go to a run: bend <file.bend> [args]");
   }
   if (checkup && outs.length !== 0) {
@@ -314,6 +320,13 @@ async function cli_file(args: string[]): Promise<void> {
       process.exitCode = cli_verdict(book, verdict);
       return;
     }
+    if (evm && outs.length === 0) {
+      const r = Evm.evm_run(book, [file, ...argv]);
+      cli_say(1, r.out);
+      cli_say(2, r.err);
+      process.exitCode = r.code;
+      return;
+    }
     if (outs.length === 0) {
       process.exitCode = book_run(book, [file, ...argv]);
       return;
@@ -322,7 +335,7 @@ async function cli_file(args: string[]): Promise<void> {
       t.$ === "Def" && t.i !== undefined ? t.i.map(path_real) : [])]);
     const outputs = new Map<string, string>();
     for (const out of outs) {
-      const binary = !/\.(mjs|c?js|c|bendtt)$/.test(out);
+      const binary = !/\.(mjs|c?js|c|bendtt|evm)$/.test(out);
       const full = path.resolve(out);
       const at = path.join(path_real(path.dirname(full)), path.basename(full));
       for (const key of binary ? [at, at + ".gpu"] : [at]) {
@@ -417,6 +430,14 @@ function cli_emit(book: Bend.Book, out: string): void {
     fs.writeFileSync(out, Comp.js_book(book));
   } else if (out.endsWith(".c")) {
     fs.writeFileSync(out, Comp.compile_book(book));
+  } else if (out.endsWith(".evm")) {
+    // a contract's deploy code (its run's code inside), else main's code
+    const code = Evm.evm_compile(book);
+    fs.writeFileSync(out, Evm.evm_hex(Evm.evm_contract(book) ? Evm.evm_deploy(book) : code) + "\n");
+    if (code.length > 24576) {
+      cli_say(2, "note: " + out + " is " + String(code.length) + " bytes, past"
+        + " the 24576 a deployed contract may hold (EIP-170)\n");
+    }
   } else if (out.endsWith(".bendtt")) {
     const oos = Safe.safe_emit(book, out);
     if (oos.length !== 0) {

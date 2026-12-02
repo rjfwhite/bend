@@ -4,15 +4,20 @@ Bend is a dependently typed, affine language that checks in one linear
 bidirectional pass and runs massively parallel on CPU threads and GPUs.
 bend2/bend.ts is the language (parser, theory, checker) and is human-written:
 do not edit it. bend2/comp.ts is the one compiler: the C runtime (host and
-device from one source), the C emitter and the JS emitter; base.bend is the
-prelude; main.ts is the CLI. Every test is a Bend file that ends in the `#|`
-lines its run must print, and the gates run on the mini cluster.
+device from one source), the C emitter and the JS emitter; bend2/evm.ts is
+the EVM backend, apart from it; base.bend is the prelude; main.ts is the
+CLI. Every test is a Bend file that ends in the `#|` lines its run must
+print, and the gates run on the mini cluster.
 
     bend2/bend.ts       the language: parser, theory, checker
     bend2/comp.ts       the compiler and the runtimes (C, Metal, CUDA, JS)
     bend2/main.ts       the CLI; imported, the .bend loader for bun and node
     bend2/safe.ts       --verdict and -o <out>.bendtt: the elaborator from a
                         checked book to BendTT text
+    bend2/evm.ts        --evm and -o <out>.evm: the EVM backend (a checked
+                        book to EVM bytecode) and the small EVM that runs it
+    bend2/evm.bend      a contract's library (storage, calls, logs, ABI): a
+                        file with run (and init) and no main is a contract
     bend2/bendtt.lean   BendTT: the kernel, its claims (no checked def has type
                         Empty, live code halts) and their proofs; --verdict
                         builds its CLI once, with Lean v4.34.0
@@ -37,7 +42,9 @@ lines its run must print, and the gates run on the mini cluster.
                         check and a release, on a localhost hub
     gates/safe.ts       bend2's verdict against BendTT's, per file, on the
                         minis: `tests` or `hub` (a BendHub store, $SAFE_HUB)
-    gates/_run.ts       the four gates with --gate
+    gates/evm.ts        tests/evm/ on the EVM backend, here, in one process
+                        (a contract there only builds)
+    gates/_run.ts       the five gates with --gate
     demos/              one dir per demo
     guide/              GUIDE.md
     paper/              BendTT.pdf, BendRT.pdf
